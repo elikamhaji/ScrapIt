@@ -51,7 +51,7 @@ input {
 }
 
 .disc-btn {
-    background: #2d4f81;
+    background: #bfa365;
     color: white;
     border: none;
     border-radius: 18px;
@@ -62,7 +62,7 @@ input {
 }
 
 .disc-btn:hover {
-    background: #3a63a8;
+    background: #d0b77e;
 }
 
 .disc-btn:active {
@@ -80,7 +80,7 @@ button {
     padding: 14px;
     border: none;
     border-radius: 18px;
-    background: #2d4f81;
+    background: #bfa365;
     color: white;
     font-size: 16px;
     font-weight: 500;
@@ -113,3 +113,6 @@ button {
     opacity: 0.75;
     text-align: left;
 }
+
+/* Comfortable contrast on soft-gold buttons. */
+button,.disc-btn{color:#19160f}
