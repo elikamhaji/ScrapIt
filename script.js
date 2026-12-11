@@ -47,19 +47,68 @@ function getFormattedTimestamp() {
 
 /* ================= FETCH GOLD PRICE ================= */
 
+const quoteMaxAge = 5 * 60 * 1000;
+function freshQuoteTime(value) {
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) && Date.now() - stamp <= quoteMaxAge && stamp <= Date.now() + 60_000;
+}
+async function readGoldApiQuote() {
+  const result = await fetch('https://api.gold-api.com/price/XAU', {
+    cache:'no-store', signal:AbortSignal.timeout(5000)
+  });
+  if (!result.ok) throw new Error('Cotización no disponible');
+  const quote = await result.json();
+  if (quote.symbol !== 'XAU' || !Number.isFinite(quote.price) || quote.price <= 0 ||
+      (quote.currency && quote.currency !== 'USD') ||
+      !freshQuoteTime(quote.updatedAt)) throw new Error('Cotización inválida o antigua');
+  return {price:quote.price, updatedAt:quote.updatedAt, source:'Gold API'};
+}
+async function readXausQuote() {
+  const result = await fetch('https://xaus.com/api/v1/spot?compact=1', {
+    signal:AbortSignal.timeout(7000)
+  });
+  if (!result.ok) throw new Error('Cotización alternativa no disponible');
+  const quote = await result.json();
+  const stamp = quote.data_state?.as_of;
+  if (quote.data_state?.status !== 'fresh' || !freshQuoteTime(stamp) ||
+      !freshQuoteTime(quote.updated_at) || quote.stale === true ||
+      quote.xau?.currency !== 'USD' || quote.xau?.unit !== 'troy_oz' ||
+      !Number.isFinite(quote.spot_usd_oz) || quote.spot_usd_oz <= 0)
+    throw new Error('Cotización alternativa inválida o antigua');
+  return {price:quote.spot_usd_oz, updatedAt:stamp, source:'XAUS (respaldo)'};
+}
+let quoteRequest = 0;
+const priceInput = document.getElementById("goldPrice");
+const fetchButton = document.getElementById("fetchBtn");
+const quoteStatus = document.createElement("div");
+quoteStatus.setAttribute("role", "status");
+quoteStatus.style.cssText = "margin-top:10px;font-size:13px;color:#c9c9c9";
+document.querySelector(".btn-row").after(quoteStatus);
+priceInput.addEventListener("input", () => {
+    ++quoteRequest; fetchButton.disabled = false;
+    quoteStatus.textContent = "Precio manual";
+});
 async function fetchPrice() {
+    const request = ++quoteRequest;
+    fetchButton.disabled = true;
+    quoteStatus.textContent = "Consultando precio…";
     try {
-        const res = await fetch("https://api.gold-api.com/price/XAU");
-        const data = await res.json();
-
-        document.getElementById("goldPrice").value = data.price.toFixed(2);
+        let quote;
+        try { quote = await readGoldApiQuote(); }
+        catch {
+            if (request !== quoteRequest) return;
+            quoteStatus.textContent = "Consultando respaldo XAUS…";
+            quote = await readXausQuote();
+        }
+        if (request !== quoteRequest) return;
+        priceInput.value = quote.price.toFixed(2);
         updateList();
-
-        // Update timestamp ONLY when price is fetched
         document.getElementById("timeStamp").innerText = getFormattedTimestamp();
-
-    } catch (e) {
-        console.log("fetch error", e);
+        quoteStatus.textContent = "XAU/USD · " + quote.source;
+    } catch {
+        if (request === quoteRequest) quoteStatus.textContent = "Sin cotización nueva. Use el precio manual o vuelva a intentar.";
+    } finally {
+        if (request === quoteRequest) fetchButton.disabled = false;
     }
 }
 
